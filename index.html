@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pig Jump - Rounds and Levels</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap');
+
+        :root {
+            --bg-color: #87CEEB;
+            --pig-color: #FFB6C1;
+            --snout-color: #FF69B4;
+            --main-font: 'Fredoka One', cursive;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #f0f8ff;
+            font-family: var(--main-font);
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #game-container {
+            width: 600px;
+            height: 300px;
+            border: 4px solid #333;
+            background-color: var(--bg-color);
+            position: relative;
+            overflow: hidden;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+            transition: background-color 1s ease;
+        }
+
+        #ground {
+            width: 100%;
+            height: 20px;
+            background-color: #555;
+            position: absolute;
+            bottom: 0;
+            z-index: 10;
+        }
+
+        /* --- THE PIG PICTURE (SVG) --- */
+        #pig {
+            width: 60px;
+            height: 60px;
+            position: absolute;
+            top: 220px; 
+            left: 50px;
+            z-index: 5;
+        }
+
+        /* Jump Animation */
+        .animate-jump {
+            animation: jump 0.6s linear;
+        }
+
+        @keyframes jump {
+            0% { top: 220px; }
+            20% { top: 100px; }
+            60% { top: 100px; }
+            100% { top: 220px; }
+        }
+
+        /* --- OBSTACLE --- */
+        #obstacle {
+            width: 30px;
+            height: 40px;
+            background-color: #e74c3c;
+            position: absolute;
+            top: 240px;
+            left: 600px; 
+            border-top-left-radius: 20px;
+            border-top-right-radius: 20px;
+        }
+
+        .animate-obstacle {
+            /* Animation duration will be set dynamically by JavaScript */
+            animation: moveObstacle 1s infinite linear; 
+        }
+
+        @keyframes moveObstacle {
+            0% { left: 600px; }
+            100% { left: -50px; }
+        }
+
+        /* --- UI & TEXT --- */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            background-color: rgba(255,255,255,0.85);
+            z-index: 20; text-align: center;
+        }
+        
+        .hidden { display: none !important; }
+
+        h1 { margin: 0 0 10px 0; font-size: 40px; color: #333; }
+        p { margin: 5px 0 20px 0; color: #555; font-size: 20px;}
+
+        button {
+            padding: 12px 30px; font-size: 20px;
+            background-color: #2ecc71; color: white;
+            border: none; border-radius: 50px; cursor: pointer;
+            box-shadow: 0 4px #27ae60; font-family: inherit;
+        }
+        button:active { transform: translateY(4px); box-shadow: 0 0 #27ae60; }
+        
+        #hud { position: absolute; top: 10px; left: 10px; z-index: 15; }
+        .score-text { font-size: 24px; color: #333; margin: 0; }
+        
+        #music-btn {
+            position: absolute; top: 10px; right: 10px;
+            font-size: 14px; padding: 5px 15px;
+            background-color: #3498db; color: white; border: none; 
+            border-radius: 5px; cursor: pointer;
+        }
+
+        /* Confetti for winning */
+        .confetti {
+            position: absolute; width: 10px; height: 10px; background-color: gold;
+            animation: fall 2s infinite linear; z-index: 100;
+        }
+        @keyframes fall { 0% { top: -10px; } 100% { top: 300px; } }
+    </style>
+</head>
+<body>
+
+    <div id="game-container" onclick="jump()">
+        <div id="hud">
+            <p class="score-text">Level <span id="level">1</span> | Score: <span id="score">0</span> / 15</p>
+        </div>
+        
+        <button id="music-btn" onclick="toggleMusic(event)">🎵 Music: OFF</button>
+
+        <div id="pig">
+            <svg viewBox="0 0 100 100" width="60" height="60">
+                <circle cx="50" cy="50" r="45" fill="#FFB6C1" stroke="#333" stroke-width="3"/>
+                <path d="M 20 20 L 10 40 L 35 30 Z" fill="#FFB6C1" stroke="#333" stroke-width="3"/>
+                <path d="M 80 20 L 90 40 L 65 30 Z" fill="#FFB6C1" stroke="#333" stroke-width="3"/>
+                <ellipse cx="50" cy="55" rx="15" ry="10" fill="#FF69B4" stroke="#333" stroke-width="2"/>
+                <circle cx="45" cy="55" r="3" fill="white"/>
+                <circle cx="55" cy="55" r="3" fill="white"/>
+                <circle cx="35" cy="40" r="5" fill="black"/>
+                <circle cx="65" cy="40" r="5" fill="black"/>
+                <path id="pig-mouth" d="M 45 75 L 55 75" stroke="#333" stroke-width="3" fill="none"/>
+            </svg>
+        </div>
+
+        <div id="obstacle"></div>
+        <div id="ground"></div>
+
+        <div id="ui-layer">
+            <h1 id="title-msg">Pig Jump: Level 1</h1>
+            <p id="subtitle-msg">Tap / Spacebar to Play. Complete 15 Jumps to Level Up!</p>
+            <button onclick="startGame(event)">START GAME</button>
+        </div>
+    </div>
+
+    <audio id="bg-music" loop>
+        <source src="https://incompetech.com/music/royalty-free/mp3-royaltyfree/Carefree.mp3" type="audio/mpeg">
+    </audio>
+
+    <script>
+        const pig = document.getElementById("pig");
+        const pigMouth = document.getElementById("pig-mouth");
+        const obstacle = document.getElementById("obstacle");
+        const uiLayer = document.getElementById("ui-layer");
+        const titleMsg = document.getElementById("title-msg");
+        const subMsg = document.getElementById("subtitle-msg");
+        const scoreSpan = document.getElementById("score");
+        const levelSpan = document.getElementById("level");
+        const gameContainer = document.getElementById("game-container");
+        const musicBtn = document.getElementById("music-btn");
+        const audio = document.getElementById("bg-music");
+        
+        let isGameRunning = false;
+        let score = 0;
+        let level = 1;
+        const ROUND_SCORE = 15;
+        let speedMultiplier = 1.0; // Controls obstacle speed
+        
+        let scoreInterval;
+        let collisionCheck;
+
+        // Base animation time (slower = easier)
+        const BASE_SPEED = 3.0;
+        // Speed increment per level
+        const SPEED_INCREMENT = 0.5;
+
+        // --- Music ---
+        function toggleMusic(e) {
+            e.stopPropagation();
+            if (audio.paused) {
+                audio.play();
+                musicBtn.innerText = "🎵 Music: ON";
+            } else {
+                audio.pause();
+                musicBtn.innerText = "🎵 Music: OFF";
+            }
+        }
+
+        // --- Game Setup ---
+        function startGame(e) {
+            if(e) e.stopPropagation();
+            
+            // Reset state
+            isGameRunning = true;
+            if(level === 1) score = 0; // Only reset score completely on first start
+            scoreSpan.innerText = score;
+            uiLayer.classList.add("hidden");
+            pigMouth.setAttribute("d", "M 45 75 L 55 75"); // Straight mouth
+
+            // Update Level Speed
+            const currentDuration = BASE_SPEED - (level - 1) * SPEED_INCREMENT;
+            obstacle.style.animationDuration = `${currentDuration}s`;
+            
+            // Start Obstacle
+            obstacle.classList.remove("animate-obstacle");
+            void obstacle.offsetWidth; 
+            obstacle.classList.add("animate-obstacle");
+            
+            // Start Scoring
+            scoreInterval = setInterval(() => {
+                score++;
+                scoreSpan.innerText = score % ROUND_SCORE || ROUND_SCORE; // Score resets visual at 15
+                if(score % ROUND_SCORE === 0) {
+                    levelComplete();
+                }
+            }, 1000);
+
+            // Start Collision Check
+            collisionCheck = setInterval(checkDead, 10);
+        }
+        
+        function stopGame() {
+            isGameRunning = false;
+            obstacle.classList.remove("animate-obstacle");
+            clearInterval(scoreInterval);
+            clearInterval(collisionCheck);
+        }
+
+        function jump() {
+            if (!isGameRunning) return;
+            if (pig.classList.contains("animate-jump")) return;
+            pig.classList.add("animate-jump");
+            setTimeout(() => { pig.classList.remove("animate-jump"); }, 600);
+        }
+
+        document.body.onkeyup = function(e) {
+            if (e.code === "Space") {
+                if(!isGameRunning && !uiLayer.classList.contains("hidden")) startGame();
+                else jump();
+            }
+        }
+
+        // --- Win / Loss ---
+        function checkDead() {
+            let pigTop = parseInt(window.getComputedStyle(pig).getPropertyValue("top"));
+            let obstacleLeft = parseInt(window.getComputedStyle(obstacle).getPropertyValue("left"));
+
+            // Collision logic
+            if (obstacleLeft < 50 && obstacleLeft > 10 && pigTop >= 200) {
+                gameOver();
+            }
+        }
+
+        function gameOver() {
+            stopGame();
+            
+            titleMsg.innerText = `GAME OVER! (Level ${level})`;
+            subMsg.innerText = `You reached ${score} total points.`;
+            uiLayer.querySelector("button").innerText = "RESTART GAME";
+            level = 1; // Reset level for next game
+            levelSpan.innerText = level;
+
+            uiLayer.classList.remove("hidden");
+        }
+
+        function levelComplete() {
+            stopGame(); // Pause game
+            
+            if (level >= 3) {
+                gameWin();
+                return;
+            }
+
+            // Level Up
+            level++;
+            levelSpan.innerText = level;
+
+            titleMsg.innerText = `LEVEL ${level-1} COMPLETE!`;
+            subMsg.innerHTML = `Prepare for **Level ${level}**! The game will get faster!`;
+            uiLayer.querySelector("button").innerText = "CONTINUE";
+            
+            // Wait for player to click, then start next level
+            uiLayer.querySelector("button").onclick = continueGame;
+            uiLayer.classList.remove("hidden");
+        }
+        
+        function continueGame(e) {
+            // Reset button to call startGame() next time game ends
+            uiLayer.querySelector("button").onclick = startGame;
+            
+            // Set up UI for next level
+            titleMsg.innerText = `Pig Jump: Level ${level}`;
+            subMsg.innerText = `Tap / Spacebar to Play. Complete 15 Jumps to Level Up!`;
+            
+            // Continue the game (which resets speed/animation based on new level)
+            startGame(e);
+        }
+
+        function gameWin() {
+            // Happy Face Logic (Smile Curve)
+            pigMouth.setAttribute("d", "M 30 70 Q 50 90 70 70"); 
+            
+            // Win UI
+            titleMsg.innerText = "ULTIMATE VICTORY!";
+            subMsg.innerText = `The Pig is Happy! You beat Level ${level}! 🐷`;
+            uiLayer.querySelector("button").innerText = "PLAY AGAIN";
+            
+            level = 1;
+            levelSpan.innerText = level;
+            
+            uiLayer.classList.remove("hidden");
+            createConfetti();
+        }
+
+        function createConfetti() {
+            for(let i=0; i<20; i++) {
+                let conf = document.createElement("div");
+                conf.classList.add("confetti");
+                conf.style.left = Math.random() * 600 + "px";
+                conf.style.backgroundColor = `hsl(${Math.random() * 360}, 100%, 50%)`;
+                conf.style.animationDuration = (Math.random() * 1 + 1) + "s";
+                gameContainer.appendChild(conf);
+                setTimeout(() => conf.remove(), 2000);
+            }
+        }
+    </script>
+</body>
+</html>
